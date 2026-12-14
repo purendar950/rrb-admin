@@ -2,19 +2,50 @@
 // re-check JWT, role, aal2 and rate limits. Reads go through RLS-protected REST.
 // No service key is ever present in this browser bundle.
 
+// Separate from js/auth.js's UI cache key ('rrb_admin_session'). Sharing a key
+// meant the UI cache overwrote the auth session and every screen said "Not signed in".
+export const AUTH_SESSION_KEY = 'rrb_admin_auth_session';
+
 export function createSupabaseAdapter(config) {
   const base = String(config.supabaseUrl || '').replace(/\/+$/, '');
   const anon = config.anonKey || '';
   const functions = config.functionsBase || `${base}/functions/v1`;
 
-  async function request(path, { method = 'GET', body, auth = true } = {}) {
+  const getSession = () => {
+    try { return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null'); } catch { return null; }
+  };
+  const saveSession = session => localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
+
+  async function refreshAccessToken() {
+    const session = getSession();
+    if (!session?.refresh_token) throw new Error('Not signed in');
+    const r = await fetch(`${base}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: anon, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+    if (!r.ok) {
+      localStorage.removeItem(AUTH_SESSION_KEY);
+      throw new Error('Session expired — sign in again');
+    }
+    const data = await r.json();
+    const next = { ...session, ...data, refresh_token: data.refresh_token || session.refresh_token };
+    saveSession(next);
+    return next;
+  }
+
+  async function request(path, { method = 'GET', body, auth = true, _retried = false } = {}) {
     const headers = { apikey: anon, 'Content-Type': 'application/json' };
     if (auth) {
-      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      const session = getSession();
       if (!session?.access_token) throw new Error('Not signed in');
       headers.Authorization = `Bearer ${session.access_token}`;
     }
     const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (r.status === 401 && auth && !_retried) {
+      await refreshAccessToken();
+      return request(path, { method, body, auth, _retried: true });
+    }
     if (!r.ok) {
       const detail = await r.text().catch(() => '');
       throw new Error(`Supabase ${r.status}: ${detail.slice(0, 200)}`);
@@ -28,7 +59,7 @@ export function createSupabaseAdapter(config) {
   const list = rows => (Array.isArray(rows) ? rows : []);
 
   return {
-    async setSession(session) { localStorage.setItem('rrb_admin_session', JSON.stringify(session)); return this.whoami(); },
+    async setSession(session) { saveSession(session); return this.whoami(); },
     async whoami() { return call('admin-whoami'); },
     async login({ email, password, totp }) {
       const r = await fetch(`${base}/auth/v1/token?grant_type=password`, {
@@ -38,12 +69,12 @@ export function createSupabaseAdapter(config) {
       });
       if (!r.ok) throw new Error('Invalid credentials');
       const session = await r.json();
-      localStorage.setItem('rrb_admin_session', JSON.stringify(session));
+      saveSession(session);
       if (totp) await this.verifyTotp(totp);
       return this.whoami();
     },
     async listTotpFactors() {
-      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      const session = getSession();
       if (!session?.access_token) return [];
       const r = await fetch(`${base}/auth/v1/mfa/factors`, {
         headers: { apikey: anon, Authorization: `Bearer ${session.access_token}` },
@@ -53,7 +84,7 @@ export function createSupabaseAdapter(config) {
       return (data.factors || []).filter(f => f.factor_type === 'totp' && f.status === 'verified');
     },
     async enrollTotp() {
-      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      const session = getSession();
       const r = await fetch(`${base}/auth/v1/mfa/factors/totp`, {
         method: 'POST',
         headers: { apikey: anon, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
@@ -63,7 +94,7 @@ export function createSupabaseAdapter(config) {
       return r.json();
     },
     async verifyTotp(code, factorId) {
-      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      const session = getSession();
       if (!session?.access_token) throw new Error('Sign in with your password first');
       const factors = await this.listTotpFactors();
       const factor = factors.find(f => f.id === factorId) || factors[0] || (factorId ? { id: factorId } : null);
@@ -81,13 +112,13 @@ export function createSupabaseAdapter(config) {
       });
       if (!vr.ok) throw new Error('Invalid 2FA code');
       const elevated = await vr.json();
-      localStorage.setItem('rrb_admin_session', JSON.stringify({
+      saveSession({
         ...session, access_token: elevated.access_token || session.access_token,
         refresh_token: elevated.refresh_token || session.refresh_token,
-      }));
+      });
       return this.whoami();
     },
-    async logout() { localStorage.removeItem('rrb_admin_session'); },
+    async logout() { localStorage.removeItem(AUTH_SESSION_KEY); },
 
     async submitReport(body) { return call('report-submit', body); },
     listReports: async (f = {}) => {

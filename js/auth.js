@@ -1,7 +1,8 @@
 import { api } from './api.js';
 import { read, write, remove } from './storage.js';
 
-const KEY = 'rrb_admin_session';
+export const UI_SESSION_KEY = 'rrb_admin_session';
+const KEY = UI_SESSION_KEY;
 const STEP = 'rrb_admin_idle_step';
 
 export function cachedSession() {
@@ -21,7 +22,14 @@ function cache(who) {
 
 export async function refreshSession() {
   try { return cache(await api.whoami()); }
-  catch { return cachedSession(); }
+  catch (err) {
+    // A missing/expired token is a sign-out, not a temporary glitch.
+    if (/not signed in|session expired|invalid token|unauthorised/i.test(String(err?.message))) {
+      remove(KEY);
+      return { signedIn: false, role: 'viewer', aal: 'aal1', email: '' };
+    }
+    return cachedSession();
+  }
 }
 
 export async function signIn(credentials) {
