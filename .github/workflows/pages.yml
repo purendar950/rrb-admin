@@ -1,8 +1,7 @@
-name: Deploy demo to GitHub Pages
+name: Deploy live admin to GitHub Pages
 
 on:
   push:
-    # Demo only. Production uses ci.yml -> Cloudflare Pages with generated config.
     branches: [build/admin-panel]
   workflow_dispatch:
 
@@ -23,11 +22,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble static demo (demo mode, no secrets)
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+
+      # No mock code ships: config.js is generated from repo secrets at build time.
+      - name: Generate production config
+        env:
+          ADMIN_MODE: supabase
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ADMIN_ORIGIN: ${{ secrets.ADMIN_ORIGIN }}
+          FUNCTIONS_BASE: ${{ secrets.FUNCTIONS_BASE }}
+          PROJECT_NAME: rrb-admin
+        run: npm run config
+
+      - name: Assemble site
         run: |
           mkdir _site
           cp index.html _site/
           cp -r css js _site/
+          grep -q '"mode": "supabase"' _site/js/config.js
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -4,9 +4,11 @@ Admin panel for `rrb-mock-practice`. Separate **private** repo, no-build ES modu
 dark-first dashboard. Runs fully in **demo mode** with seeded data, or in **live mode**
 against your Supabase project.
 
-## Live demo
+## Live admin
 
-https://purendar950.github.io/rrb-admin/ (public demo — seeded data only, no real student data, no secrets in the build).
+https://purendar950.github.io/rrb-admin/ — deployed from `build/admin-panel` with a generated
+`js/config.js` pointing at the production Supabase project. No mock data is shipped to the live site.
+Mock mode remains available only for local development (`npm run serve`).
 
 ## Quick start (no credentials needed)
 

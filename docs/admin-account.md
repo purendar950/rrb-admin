@@ -1,8 +1,8 @@
 # Creating a Supabase admin account
 
-The deployed site at https://purendar950.github.io/rrb-admin/ is **demo mode**. A real
-account needs the production Supabase project and the service-role key. No credential
-is pasted into chat or committed.
+The deployed site at https://purendar950.github.io/rrb-admin/ now uses the production
+Supabase project (config generated at build time). A real account needs the service-role
+key. No credential is pasted into chat or committed.
 
 ## 1. Prepare the database (one time)
 
@@ -42,8 +42,8 @@ required for every privileged action.
 
 ## 5. Make the live site use this project (when ready)
 
-The demo deployment intentionally uses `js/config.js` in mock mode. For production you
-need the Edge Functions deployed and a generated config:
+The Pages deployment generates `js/config.js` from repo secrets, so mock mode is never
+shipped live. You still need the Edge Functions deployed:
 
 - Set `ADMIN_ORIGIN`, `FUNCTIONS_BASE`, `SUPABASE_ANON_KEY` (public anon key),
   `GITHUB_TOKEN`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `INTERNAL_SECRET`, etc.
