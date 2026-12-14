@@ -54,11 +54,26 @@ jobs:
           echo "Created/updated auth user: $USER_ID"
 
           # 2. Grant the role. admin_roles was created by supabase/bootstrap.sql.
-          curl -fsS -X POST "$SUPABASE_URL/rest/v1/admin_roles?on_conflict=user_id" \
+          STATUS=$(curl -sS -X POST "$SUPABASE_URL/rest/v1/admin_roles?on_conflict=user_id" \
             -H "$AUTH_HEADER" -H "$API_HEADER" -H 'Content-Type: application/json' \
             -H 'Prefer: resolution=merge-duplicates,return=representation' \
             -d "{\"user_id\":\"$USER_ID\",\"role\":\"$ADMIN_ROLE\",\"created_by\":\"$USER_ID\"}" \
-            -o /tmp/role.json
+            -o /tmp/role.json -w '%{http_code}')
+          echo "Role insert status: $STATUS"
+          if [ "$STATUS" != "200" ] && [ "$STATUS" != "201" ]; then
+            echo "Supabase response: $(head -c 500 /tmp/role.json)"
+            echo "Falling back to plain insert without created_by..."
+            STATUS=$(curl -sS -X POST "$SUPABASE_URL/rest/v1/admin_roles" \
+              -H "$AUTH_HEADER" -H "$API_HEADER" -H 'Content-Type: application/json' \
+              -H 'Prefer: return=representation' \
+              -d "{\"user_id\":\"$USER_ID\",\"role\":\"$ADMIN_ROLE\"}" \
+              -o /tmp/role.json -w '%{http_code}')
+            echo "Fallback status: $STATUS"
+            if [ "$STATUS" != "200" ] && [ "$STATUS" != "201" ]; then
+              echo "Supabase response: $(head -c 500 /tmp/role.json)"
+              exit 1
+            fi
+          fi
 
           python3 - <<'PY'
           import json
