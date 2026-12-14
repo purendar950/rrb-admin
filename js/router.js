@@ -22,7 +22,7 @@ export const ROUTES = [
   { path: '/not-authorised', title: 'Not authorised', permission: null, view: () => import('./views/not-authorised.js') },
 ];
 
-export function parseHash(hash = '') {
+export function parseHash(hash = (typeof location !== 'undefined' ? location.hash : '')) {
   const raw = String(hash || '').replace(/^#/, '') || '/';
   const [pathPart, queryPart] = raw.split('?');
   const path = pathPart.replace(/\/+$/, '') || '/';
@@ -50,6 +50,16 @@ export function matchRoute(path) {
     if (ok) return { route: r, params };
   }
   return null;
+}
+
+// Decides what the shell should do for a URL. Pure so the redirect loop from the
+// first production deploy (signed-out visitor bouncing render<->navigate forever)
+// can never come back: '/login' always renders the login screen, never redirects.
+export function resolveGuard({ path, signedIn, aal }) {
+  if (path === '/login') return { action: 'login' };
+  if (!signedIn) return { action: 'redirect', to: '/login' };
+  if (aal !== 'aal2') return { action: 'redirect', to: '/login?step=totp' };
+  return { action: 'render' };
 }
 
 export function routeAllowed(path, role) {

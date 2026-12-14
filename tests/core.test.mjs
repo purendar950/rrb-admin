@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ROLES, can, rank } from '../js/roles.js';
 import { sanitizeHtml } from '../js/sanitize.js';
-import { parseHash, routeAllowed, ROUTES } from '../js/router.js';
+import { parseHash, routeAllowed, resolveGuard, ROUTES } from '../js/router.js';
 import { createMockAdapter } from '../js/adapters/mock.js';
 
 test('role matrix: owner has every permission, viewer is read-only', () => {
@@ -45,6 +45,7 @@ test('sanitiser rejects off-host images and unsafe style expressions', () => {
 
 test('router parses hashes and guards by role', async () => {
   assert.deepEqual(parseHash('#/reports?status=open&kind=wrong_key').path, '/reports');
+  assert.equal(parseHash('#/questions/Q1').path, '/questions/Q1');
   assert.equal(parseHash('#/reports?status=open').params.status, 'open');
   assert.equal(parseHash('#/questions/Q1000068628').params.qid, 'Q1000068628');
   assert.equal(routeAllowed('/reports', 'viewer'), true);
@@ -138,4 +139,13 @@ test('mock MFA verification elevates aal1 to aal2', async () => {
   assert.equal((await api.whoami()).aal, 'aal1');
   assert.equal((await api.verifyTotp('123456')).aal, 'aal2');
   assert.ok((await api.listTotpFactors()).length > 0);
+});
+
+test('guard never loops: a signed-out visitor on / is sent to /login, and /login renders', () => {
+  const first = resolveGuard({ path: '/', signedIn: false, aal: 'aal1' });
+  assert.deepEqual(first, { action: 'redirect', to: '/login' });
+  const afterRedirect = resolveGuard({ path: '/login', signedIn: false, aal: 'aal1' });
+  assert.equal(afterRedirect.action, 'login');
+  assert.equal(resolveGuard({ path: '/', signedIn: true, aal: 'aal1' }).to, '/login?step=totp');
+  assert.equal(resolveGuard({ path: '/', signedIn: true, aal: 'aal2' }).action, 'render');
 });

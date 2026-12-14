@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { api } from './api.js';
-import { ROUTES, parseHash, matchRoute, routeAllowed } from './router.js';
+import { ROUTES, parseHash, matchRoute, routeAllowed, resolveGuard } from './router.js';
 import { can } from './roles.js';
 import { cachedSession, refreshSession, signOut, startIdleWatch } from './auth.js';
 import { el, button, chip, banner, toast } from './ui.js';
@@ -16,7 +16,7 @@ function applyTheme() {
 
 function navigate(path) {
   const target = '#' + path;
-  if (location.hash === target) render();
+  if (location.hash === target) render().catch(showBootError);
   else location.hash = target;
 }
 
@@ -86,13 +86,15 @@ function renderLogin(params) {
 }
 
 async function render() {
-  const { path, params } = parseHash();
+  const { path, params } = parseHash(location.hash);
   session = await refreshSession();
 
-  if (path === '/login') { renderLogin(params); return; }
-
-  if (!session.signedIn) { navigate('/login'); return; }
-  if (session.aal !== 'aal2' && path !== '/login') { navigate('/login?step=totp'); return; }
+  const guard = resolveGuard({ path, signedIn: session.signedIn, aal: session.aal });
+  if (guard.action === 'login') { renderLogin(params); return; }
+  if (guard.action === 'redirect') {
+    if (location.hash !== '#' + guard.to) location.hash = '#' + guard.to;
+    return;
+  }
 
   const found = matchRoute(path);
   if (!found) {
