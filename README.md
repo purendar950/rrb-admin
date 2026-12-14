@@ -59,4 +59,4 @@ docs/, docs/runbooks/     deploy, RLS baseline, data map, threat checklist, runb
 - The sanitiser is implemented three times (admin JS, Edge Function JS, Python build script) with the same allow-list; the tests cover script tags, event handlers, `javascript:` URLs, off-host images and CSS expressions.
 - The student app is unchanged. `integrations/main-repo/` holds the patches; apply them deliberately.
 
-See `docs/architecture.md`, `docs/deploy.md`, `docs/security.md` and `AGENTS.md`.
+See `docs/architecture.md`, `docs/deploy.md`, `docs/admin-account.md`, `docs/security.md` and `AGENTS.md`.

@@ -1,0 +1,72 @@
+name: Bootstrap Supabase admin account
+
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: 'Admin email (an invite email will be sent)'
+        required: true
+        type: string
+      role:
+        description: 'Role to grant'
+        required: true
+        default: owner
+        type: choice
+        options: [owner, editor, moderator, support, viewer]
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in repo Secrets first." >&2
+            exit 1
+          fi
+          echo "Supabase credentials present."
+
+      - name: Invite user and grant admin role
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ADMIN_EMAIL: ${{ inputs.email }}
+          ADMIN_ROLE: ${{ inputs.role }}
+        run: |
+          set -euo pipefail
+          KEY="$SUPABASE_SERVICE_ROLE_KEY"
+          AUTH_HEADER="Authorization: Bearer $KEY"
+          API_HEADER="apikey: $KEY"
+
+          # 1. Invite via Supabase Auth admin API. No password is stored in the repo or logs.
+          curl -fsS -X POST "$SUPABASE_URL/auth/v1/invite" \
+            -H "$AUTH_HEADER" -H "$API_HEADER" -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$ADMIN_EMAIL\"}" -o /tmp/invited-user.json
+
+          USER_ID=$(python3 -c 'import json; print(json.load(open("/tmp/invited-user.json"))["id"])')
+          echo "Created/updated auth user: $USER_ID"
+
+          # 2. Grant the role. admin_roles was created by supabase/bootstrap.sql.
+          curl -fsS -X POST "$SUPABASE_URL/rest/v1/admin_roles?on_conflict=user_id" \
+            -H "$AUTH_HEADER" -H "$API_HEADER" -H 'Content-Type: application/json' \
+            -H 'Prefer: resolution=merge-duplicates,return=representation' \
+            -d "{\"user_id\":\"$USER_ID\",\"role\":\"$ADMIN_ROLE\",\"created_by\":\"$USER_ID\"}" \
+            -o /tmp/role.json
+
+          python3 - <<'PY'
+          import json
+          row = json.load(open('/tmp/role.json'))
+          row = row[0] if isinstance(row, list) else row
+          print(f"Granted role: {row.get('role')} to {row.get('user_id')}")
+          PY
+
+          # 3. Confirm the row is readable with the service key (RLS bypass).
+          curl -fsS "$SUPABASE_URL/rest/v1/admin_roles?user_id=eq.$USER_ID&select=user_id,role" \
+            -H "$AUTH_HEADER" -H "$API_HEADER" | python3 -c 'import json,sys; print("Verified row:", json.load(sys.stdin))'
