@@ -89,7 +89,7 @@ async function render() {
   const { path, params } = parseHash(location.hash);
   session = await refreshSession();
 
-  const guard = resolveGuard({ path, signedIn: session.signedIn, aal: session.aal });
+  const guard = resolveGuard({ path, signedIn: session.signedIn, aal: session.aal, requireMfa: !!CONFIG.requireMfa });
   if (guard.action === 'login') { renderLogin(params); return; }
   if (guard.action === 'redirect') {
     if (location.hash !== '#' + guard.to) location.hash = '#' + guard.to;

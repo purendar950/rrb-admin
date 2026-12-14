@@ -10,6 +10,7 @@ export const CONFIG = {
   imageHosts: injected.imageHosts || [],
   projectName: injected.projectName || 'rrb-admin (demo)',
   supportEmail: injected.supportEmail || '',
+  requireMfa: injected.requireMfa === true,
 };
 
 export function isLive() { return CONFIG.mode === 'supabase'; }

@@ -142,10 +142,11 @@ test('mock MFA verification elevates aal1 to aal2', async () => {
 });
 
 test('guard never loops: a signed-out visitor on / is sent to /login, and /login renders', () => {
-  const first = resolveGuard({ path: '/', signedIn: false, aal: 'aal1' });
+  const first = resolveGuard({ path: '/', signedIn: false, aal: 'aal1', requireMfa: true });
   assert.deepEqual(first, { action: 'redirect', to: '/login' });
-  const afterRedirect = resolveGuard({ path: '/login', signedIn: false, aal: 'aal1' });
+  const afterRedirect = resolveGuard({ path: '/login', signedIn: false, aal: 'aal1', requireMfa: true });
   assert.equal(afterRedirect.action, 'login');
-  assert.equal(resolveGuard({ path: '/', signedIn: true, aal: 'aal1' }).to, '/login?step=totp');
+  assert.equal(resolveGuard({ path: '/', signedIn: true, aal: 'aal1', requireMfa: true }).to, '/login?step=totp');
+  assert.equal(resolveGuard({ path: '/', signedIn: true, aal: 'aal1' }).action, 'render', 'password-only by default');
   assert.equal(resolveGuard({ path: '/', signedIn: true, aal: 'aal2' }).action, 'render');
 });

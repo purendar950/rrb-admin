@@ -12,6 +12,7 @@ const config = {
   imageHosts: (env.IMAGE_HOSTS || '').split(',').map(s => s.trim()).filter(Boolean),
   projectName: env.PROJECT_NAME || 'rrb-admin',
   supportEmail: env.SUPPORT_EMAIL || '',
+  requireMfa: env.REQUIRE_MFA === 'true',
 };
 
 if (config.mode === 'supabase') {

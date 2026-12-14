@@ -124,7 +124,9 @@ export function serve(handler, opts = {}) {
           if (!ctx.role || (RANKS[ctx.role] || 0) < (RANKS[opts.minRole || 'viewer'] || 1)) {
             return json({ error: `forbidden: requires ${opts.minRole || 'viewer'}` }, 403, cors);
           }
-          if (opts.mfa !== false && ctx.aal !== 'aal2') return json({ error: '2fa required' }, 403, cors);
+          if (opts.mfa !== false && envGet('REQUIRE_MFA') === 'true' && ctx.aal !== 'aal2') {
+            return json({ error: '2fa required' }, 403, cors);
+          }
         }
       }
       if (!rateLimit(`${opts.name || 'fn'}:${ctx.user?.id || req.headers.get('x-forwarded-for') || 'anon'}`, opts.rate || 60, 60000)) {

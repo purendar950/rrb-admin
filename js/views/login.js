@@ -54,7 +54,7 @@ export default async function render({ api, params, navigate, refreshSession }) 
           sessionStorage.setItem('rrb_admin_email', email);
           const who = await api.login({ email, password: passInput.querySelector('input').value });
           await refreshSession();
-          if (who.aal === 'aal2') { navigate('/'); return; }
+          if (who.aal === 'aal2' || !CONFIG.requireMfa) { navigate('/'); return; }
           step = 'totp'; paint();
         } else {
           const code = totpInput.querySelector('input').value.trim();

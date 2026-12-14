@@ -55,10 +55,10 @@ export function matchRoute(path) {
 // Decides what the shell should do for a URL. Pure so the redirect loop from the
 // first production deploy (signed-out visitor bouncing render<->navigate forever)
 // can never come back: '/login' always renders the login screen, never redirects.
-export function resolveGuard({ path, signedIn, aal }) {
+export function resolveGuard({ path, signedIn, aal, requireMfa = false }) {
   if (path === '/login') return { action: 'login' };
   if (!signedIn) return { action: 'redirect', to: '/login' };
-  if (aal !== 'aal2') return { action: 'redirect', to: '/login?step=totp' };
+  if (requireMfa && aal !== 'aal2') return { action: 'redirect', to: '/login?step=totp' };
   return { action: 'render' };
 }
 
