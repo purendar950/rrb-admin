@@ -2,7 +2,8 @@ name: Deploy demo to GitHub Pages
 
 on:
   push:
-    branches: [build/admin-panel, main]
+    # Demo only. Production uses ci.yml -> Cloudflare Pages with generated config.
+    branches: [build/admin-panel]
   workflow_dispatch:
 
 permissions:
