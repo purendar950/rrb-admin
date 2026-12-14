@@ -1,0 +1,52 @@
+name: Reset admin MFA
+
+# Deletes every MFA factor for one admin account so they can sign in and re-enrol.
+# Uses the Supabase Management API with SUPABASE_ACCESS_TOKEN (repo secret).
+
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: 'Admin email whose MFA factors should be deleted'
+        required: true
+        type: string
+      confirm:
+        description: 'Type DELETE to confirm'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  reset-mfa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete MFA factors
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ADMIN_EMAIL: ${{ inputs.email }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          REF=oxxfraoajkuyhklgmccu
+          if [ "$CONFIRM" != "DELETE" ]; then echo "Confirmation word missing." >&2; exit 1; fi
+          case "$ADMIN_EMAIL" in *@*.*) ;; *) echo "Invalid email." >&2; exit 1 ;; esac
+          if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then echo "SUPABASE_ACCESS_TOKEN secret missing." >&2; exit 1; fi
+
+          query() {
+            export SQL="$1"
+            python3 -c 'import json,os; print(json.dumps({"query": os.environ["SQL"]}))' > /tmp/q.json
+            curl -fsS -X POST "https://api.supabase.com/v1/projects/$REF/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -H 'Content-Type: application/json' --data @/tmp/q.json
+            rm -f /tmp/q.json
+            echo
+          }
+
+          echo "Before:"
+          query "select count(*) as factors from auth.mfa_factors f join auth.users u on u.id = f.user_id where u.email = '$ADMIN_EMAIL'"
+          query "delete from auth.mfa_factors where user_id = (select id from auth.users where email = '$ADMIN_EMAIL')"
+          query "delete from auth.mfa_challenges where factor_id not in (select id from auth.mfa_factors)"
+          echo "After:"
+          query "select count(*) as factors from auth.mfa_factors f join auth.users u on u.id = f.user_id where u.email = '$ADMIN_EMAIL'"
