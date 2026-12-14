@@ -1,0 +1,17 @@
+{
+  "name": "rrb-admin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Admin panel for rrb-mock-practice — no-build ES modules, mock mode by default",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:security": "node tests/security/no-secrets.mjs && bash tests/security/headers.sh",
+    "test:python": "python3 -m unittest discover -s integrations/main-repo/tests -v",
+    "check": "npm test && npm run test:python && npm run test:security",
+    "config": "node scripts/generate-config.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": { "linkedom": "^0.18.15" },
+  "engines": { "node": ">=18" }
+}

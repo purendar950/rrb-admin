@@ -1,0 +1,98 @@
+// Production adapter. All privileged writes go through Edge Functions, which
+// re-check JWT, role, aal2 and rate limits. Reads go through RLS-protected REST.
+// No service key is ever present in this browser bundle.
+
+export function createSupabaseAdapter(config) {
+  const base = String(config.supabaseUrl || '').replace(/\/+$/, '');
+  const anon = config.anonKey || '';
+  const functions = config.functionsBase || `${base}/functions/v1`;
+
+  async function request(path, { method = 'GET', body, auth = true } = {}) {
+    const headers = { apikey: anon, 'Content-Type': 'application/json' };
+    if (auth) {
+      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      if (!session?.access_token) throw new Error('Not signed in');
+      headers.Authorization = `Bearer ${session.access_token}`;
+    }
+    const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (!r.ok) {
+      const detail = await r.text().catch(() => '');
+      throw new Error(`Supabase ${r.status}: ${detail.slice(0, 200)}`);
+    }
+    if (r.status === 204) return null;
+    return r.json();
+  }
+
+  const rest = (table, query = '') => request(`${base}/rest/v1/${table}?${query}`);
+  const call = (name, body = {}) => request(`${functions}/${name}`, { method: 'POST', body });
+  const list = rows => (Array.isArray(rows) ? rows : []);
+
+  return {
+    async setSession(session) { localStorage.setItem('rrb_admin_session', JSON.stringify(session)); return this.whoami(); },
+    async whoami() { return call('admin-whoami'); },
+    async login({ email, password, totp }) {
+      const r = await fetch(`${base}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: anon, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!r.ok) throw new Error('Invalid credentials');
+      const session = await r.json();
+      localStorage.setItem('rrb_admin_session', JSON.stringify(session));
+      if (totp) await fetch(`${functions}/admin-verify-totp`, {
+        method: 'POST',
+        headers: { apikey: anon, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ totp }),
+      }).then(async res => { if (!res.ok) throw new Error('Invalid 2FA code'); });
+      return this.whoami();
+    },
+    async logout() { localStorage.removeItem('rrb_admin_session'); },
+
+    async submitReport(body) { return call('report-submit', body); },
+    listReports: async (f = {}) => list(await rest('question_reports', `select=*&status=eq.${encodeURIComponent(f.status || '*')}`)),
+    updateReport: async (id, patch) => call('report-update', { id, patch }),
+
+    searchQuestions: async q => call('question-search', { q }),
+    getQuestion: async qid => call('question-get', { qid }),
+    saveDraft: async body => call('override-save-draft', body),
+    submitOverride: async id => call('override-submit', { id }),
+    approveOverride: async id => call('override-approve', { id }),
+    rejectOverride: async (id, reason) => call('override-reject', { id, reason }),
+    listOverrides: async () => list(await rest('question_overrides', 'select=*&order=created_at.desc')),
+    publishOverrides: async () => call('override-publish', {}),
+    revertOverride: async id => call('override-revert', { id }),
+    applyPublishedOverrides: async questions => call('overrides-apply-local', { questions }),
+
+    listPipeline: async () => call('pipeline-status', {}),
+    triggerSync: async () => call('pipeline-trigger-sync', {}),
+    setPause: async value => call('pipeline-pause', { value }),
+
+    listAnnouncements: async () => list(await rest('announcements', 'select=*&order=starts_at.desc')),
+    saveAnnouncement: async a => call('announce-publish', a),
+    deleteAnnouncement: async id => call('announce-delete', { id }),
+    getFlags: async () => Object.fromEntries(list(await rest('feature_flags', 'select=key,value')).map(r => [r.key, r.value])),
+    setFlag: async (key, value) => call('flags-set', { key, value }),
+
+    lookupUsers: async q => call('user-lookup', { q }),
+    resetProgress: async (id, reason) => call('user-reset-progress', { id, reason }),
+    suspendUser: async (id, suspended, reason) => call('user-suspend', { id, suspended, reason }),
+    exportUser: async id => call('user-export', { id }),
+    deleteUser: async (id, reason) => call('user-delete', { id, reason }),
+    listTickets: async () => list(await rest('support_tickets', 'select=*&order=created_at.desc')),
+    replyTicket: async (id, text) => call('support-reply', { id, text }),
+    setTicketStatus: async (id, status) => call('support-status', { id, status }),
+    listRoles: async () => list(await rest('admin_roles', 'select=*')),
+    inviteRole: async (email, role) => call('role-invite', { email, role }),
+    changeRole: async (userId, role) => call('role-change', { userId, role }),
+    revokeRole: async userId => call('role-revoke', { userId }),
+    listAudit: async () => list(await rest('audit_log', 'select=*&order=at.desc&limit=500')),
+
+    listValidatorIssues: async () => call('validator-list', {}),
+    waiveIssue: async (qid, reason) => call('validator-waive', { qid, reason }),
+    listHindiQueue: async () => list(await rest('hindi_reviews', 'select=*&status=eq.pending')),
+    approveHindi: async (id, hi) => call('hindi-approve', { id, hi }),
+    publishHindi: async () => call('hindi-approve-publish', {}),
+    listContentPages: async () => list(await rest('content_pages', 'select=*')),
+    saveContentPage: async (slug, body_md, title) => call('content-page-save', { slug, body_md, title }),
+  };
+}

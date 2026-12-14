@@ -1,0 +1,26 @@
+project_id = "rrb-admin"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+
+[auth]
+enabled = true
+site_url = "http://localhost:8891"
+additional_redirect_urls = []
+
+[db]
+port = 54322
+
+[studio]
+port = 54323
+
+# Every Edge Function re-verifies the JWT, role, aal2 and rate limit itself
+# (_shared/server.js). verify_jwt is therefore false so Supabase does not do a
+# second, weaker check. pipeline-webhook is public but HMAC-signed.
+[functions.pipeline-webhook]
+verify_jwt = false
+
+[functions.report-submit]
+verify_jwt = false

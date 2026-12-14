@@ -1,0 +1,77 @@
+import { CONFIG } from '../config.js';
+import { el, input, button, chip, banner, toast, esc } from '../ui.js';
+
+const DEMO = ['owner@example.com', 'editor@example.com', 'moderator@example.com', 'support@example.com', 'viewer@example.com'];
+const LOCK_KEY = 'rrb_admin_login_attempts';
+
+export default async function render({ api, params, navigate, refreshSession }) {
+  const host = document.getElementById('login-card');
+  if (!host) return;
+  let step = params.step === 'totp' ? 'totp' : 'password';
+  let email = sessionStorage.getItem('rrb_admin_email') || (CONFIG.mode === 'mock' ? DEMO[0] : '');
+  let attempts = Number(sessionStorage.getItem(LOCK_KEY) || 0);
+
+  function paint() {
+    host.replaceChildren();
+    host.append(el('h1', { text: 'rrb-admin' }),
+      el('p', { class: 'muted', text: step === 'totp' ? 'Enter your 6-digit authenticator code.' : 'Sign in with your admin account.' }));
+
+    if (attempts >= 5) {
+      host.append(banner('Too many failed attempts. Try again later or contact the owner.', 'danger'));
+      return;
+    }
+    const form = el('form', {});
+    let emailInput, passInput, totpInput;
+    if (step === 'password') {
+      emailInput = input({ label: 'Email', type: 'email', value: email, required: true, autocomplete: 'username' });
+      passInput = input({ label: 'Password', type: 'password', required: true, autocomplete: 'current-password' });
+      form.append(emailInput, passInput);
+    } else {
+      host.append(chip(`Signed in as ${email}`, 'info'));
+      totpInput = input({ label: 'Authenticator code', inputmode: 'numeric', placeholder: '000000', required: true, minlength: 6, maxlength: 6 });
+      form.append(totpInput);
+    }
+    form.append(el('div', { class: 'row' },
+      button(step === 'totp' ? 'Verify' : 'Continue', { type: 'submit', variant: 'primary' }),
+      step === 'totp' ? button('Use a different account', { onClick: () => { step = 'password'; paint(); } }) : null));
+
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const submit = form.querySelector('button[type=submit]');
+      submit.disabled = true;
+      try {
+        if (step === 'password') {
+          email = emailInput.querySelector('input').value.trim();
+          sessionStorage.setItem('rrb_admin_email', email);
+          const who = await api.login({ email, password: passInput.querySelector('input').value });
+          await refreshSession();
+          if (who.aal === 'aal2') { navigate('/'); return; }
+          step = 'totp'; paint();
+        } else {
+          const who = await api.login({ email, password: 'demo', totp: totpInput.querySelector('input').value.trim() });
+          await refreshSession();
+          if (who.aal !== 'aal2') throw new Error('2FA verification failed');
+          attempts = 0; sessionStorage.removeItem(LOCK_KEY);
+          navigate('/');
+        }
+      } catch (err) {
+        attempts += 1;
+        sessionStorage.setItem(LOCK_KEY, String(attempts));
+        toast(err.message || 'Sign-in failed', 'danger');
+        submit.disabled = false;
+        paint();
+      }
+    });
+    host.append(form);
+
+    if (CONFIG.mode === 'mock' && step === 'password') {
+      host.append(el('div', { class: 'panel', style: { marginTop: '18px' } },
+        el('h3', { text: 'Demo accounts' }),
+        el('p', { class: 'muted', text: 'Pick an email, any password, then any 6-digit code. Roles are real — try viewer@example.com to see route guards.' }),
+        ...DEMO.map(a => el('button', {
+          class: 'btn btn-sm', onClick: () => { email = a; sessionStorage.setItem('rrb_admin_email', a); paint(); },
+        }, a))));
+    }
+  }
+  paint();
+}

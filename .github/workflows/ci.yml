@@ -1,0 +1,55 @@
+name: rrb-admin CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-ci
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Install dev dependencies
+        run: npm ci
+      - name: Unit + flow + DOM tests
+        run: npm test
+      - name: Syntax check every JS file
+        run: find js supabase/functions scripts -name '*.js' -o -name '*.mjs' | xargs -n1 node --check
+      - name: Security checks (no secrets, strict headers)
+        run: npm run test:security
+
+  deploy:
+    needs: tests
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Inject production config (never committed)
+        env:
+          ADMIN_MODE: supabase
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          ADMIN_ORIGIN: ${{ secrets.ADMIN_ORIGIN }}
+          FUNCTIONS_BASE: ${{ secrets.FUNCTIONS_BASE }}
+          IMAGE_HOSTS: ${{ secrets.IMAGE_HOSTS }}
+          PROJECT_NAME: rrb-admin
+        run: npm run config
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy . --project-name=${{ secrets.CLOUDFLARE_PAGES_PROJECT }} --branch=main

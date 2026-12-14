@@ -1,0 +1,10 @@
+node_modules/
+.superpowers/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+config.local.js
+.env
+.env.*
+!.env.example
