@@ -11,6 +11,7 @@ export default async function render({ api, params, navigate, refreshSession }) 
   let email = sessionStorage.getItem('rrb_admin_email') || (CONFIG.mode === 'mock' ? DEMO[0] : '');
   let attempts = Number(sessionStorage.getItem(LOCK_KEY) || 0);
   let enrolledFactorId = '';
+  let enrolment = null;
 
   function paint() {
     host.replaceChildren();
@@ -30,6 +31,13 @@ export default async function render({ api, params, navigate, refreshSession }) 
     } else {
       host.append(chip(`Signed in as ${email}`, 'info'));
       totpInput = input({ label: 'Authenticator code', inputmode: 'numeric', placeholder: '000000', required: true, minlength: 6, maxlength: 6 });
+      if (enrolment) {
+        host.append(el('div', { class: 'panel' },
+          el('h3', { text: 'Enrol two-factor authentication' }),
+          enrolment.qr_code ? el('img', { src: enrolment.qr_code, alt: 'TOTP QR code', style: { width: '180px', height: '180px', background: '#fff', padding: '8px', borderRadius: '8px' } }) : null,
+          enrolment.secret ? el('p', {}, el('strong', { text: 'Secret: ' }), el('code', { text: enrolment.secret })) : null,
+          el('p', { class: 'muted', text: 'Scan with your authenticator app (Google Authenticator, Aegis, 1Password…), then enter the code below.' })));
+      }
       form.append(totpInput);
     }
     form.append(el('div', { class: 'row' },
@@ -55,7 +63,8 @@ export default async function render({ api, params, navigate, refreshSession }) 
           if (!factors.length && typeof api.enrollTotp === 'function' && !enrolledFactorId) {
             const enrolled = await api.enrollTotp();
             enrolledFactorId = enrolled.id;
-            toast('Enrolment started — enter the code from your authenticator');
+            enrolment = enrolled.totp || {};
+            toast('Scan the QR code, then enter the 6-digit code');
             paint();
             return;
           }
