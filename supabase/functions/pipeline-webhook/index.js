@@ -1,5 +1,5 @@
-import { serve, json } from '../../_shared/server.js';
-import { handlers } from '../../_shared/handlers.js';
+import { serve, json } from '../_shared/server.js';
+import { handlers } from '../_shared/handlers.js';
 
 // GitHub workflow_run webhook. HMAC is checked BEFORE the shared handler runs.
 Deno.serve(async req => {

@@ -48,11 +48,11 @@ for (const [name, opts] of Object.entries(map)) {
   const dir = new URL(`${name}/`, root);
   mkdirSync(dir, { recursive: true });
   const options = JSON.stringify({ name, ...opts });
-  writeFileSync(new URL('index.js', dir), `import { serve } from '../../_shared/server.js';\nimport { handlers } from '../../_shared/handlers.js';\n\nDeno.serve(serve(ctx => handlers['${name}'](ctx), ${options}));\n`);
+  writeFileSync(new URL('index.js', dir), `import { serve } from '../_shared/server.js';\nimport { handlers } from '../_shared/handlers.js';\n\nDeno.serve(serve(ctx => handlers['${name}'](ctx), ${options}));\n`);
 }
 
-const webhook = `import { serve, json } from '../../_shared/server.js';
-import { handlers } from '../../_shared/handlers.js';
+const webhook = `import { serve, json } from '../_shared/server.js';
+import { handlers } from '../_shared/handlers.js';
 
 // GitHub workflow_run webhook. HMAC is checked BEFORE the shared handler runs.
 Deno.serve(async req => {

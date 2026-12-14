@@ -7,8 +7,7 @@ schemas = ["public"]
 
 [auth]
 enabled = true
-site_url = "http://localhost:8891"
-additional_redirect_urls = []
+site_url = "https://purendar950.github.io/rrb-admin/"
 
 [db]
 port = 54322
@@ -16,11 +15,152 @@ port = 54322
 [studio]
 port = 54323
 
-# Every Edge Function re-verifies the JWT, role, aal2 and rate limit itself
-# (_shared/server.js). verify_jwt is therefore false so Supabase does not do a
-# second, weaker check. pipeline-webhook is public but HMAC-signed.
+# Each function self-verifies JWT/role/aal2 in _shared/server.js.
+
+[functions.admin-whoami]
+verify_jwt = false
+entrypoint = "./supabase/functions/admin-whoami/index.js"
+
+[functions.announce-delete]
+verify_jwt = false
+entrypoint = "./supabase/functions/announce-delete/index.js"
+
+[functions.announce-publish]
+verify_jwt = false
+entrypoint = "./supabase/functions/announce-publish/index.js"
+
+[functions.content-page-save]
+verify_jwt = false
+entrypoint = "./supabase/functions/content-page-save/index.js"
+
+[functions.flags-set]
+verify_jwt = false
+entrypoint = "./supabase/functions/flags-set/index.js"
+
+[functions.hindi-approve]
+verify_jwt = false
+entrypoint = "./supabase/functions/hindi-approve/index.js"
+
+[functions.hindi-approve-publish]
+verify_jwt = false
+entrypoint = "./supabase/functions/hindi-approve-publish/index.js"
+
+[functions.notify]
+verify_jwt = false
+entrypoint = "./supabase/functions/notify/index.js"
+
+[functions.override-approve]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-approve/index.js"
+
+[functions.override-publish]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-publish/index.js"
+
+[functions.override-publish-live]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-publish-live/index.js"
+
+[functions.override-reject]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-reject/index.js"
+
+[functions.override-revert]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-revert/index.js"
+
+[functions.override-save-draft]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-save-draft/index.js"
+
+[functions.override-submit]
+verify_jwt = false
+entrypoint = "./supabase/functions/override-submit/index.js"
+
+[functions.overrides-apply-local]
+verify_jwt = false
+entrypoint = "./supabase/functions/overrides-apply-local/index.js"
+
+[functions.pipeline-pause]
+verify_jwt = false
+entrypoint = "./supabase/functions/pipeline-pause/index.js"
+
+[functions.pipeline-revert]
+verify_jwt = false
+entrypoint = "./supabase/functions/pipeline-revert/index.js"
+
+[functions.pipeline-status]
+verify_jwt = false
+entrypoint = "./supabase/functions/pipeline-status/index.js"
+
+[functions.pipeline-trigger-sync]
+verify_jwt = false
+entrypoint = "./supabase/functions/pipeline-trigger-sync/index.js"
+
 [functions.pipeline-webhook]
 verify_jwt = false
+entrypoint = "./supabase/functions/pipeline-webhook/index.js"
+
+[functions.question-get]
+verify_jwt = false
+entrypoint = "./supabase/functions/question-get/index.js"
+
+[functions.question-search]
+verify_jwt = false
+entrypoint = "./supabase/functions/question-search/index.js"
 
 [functions.report-submit]
 verify_jwt = false
+entrypoint = "./supabase/functions/report-submit/index.js"
+
+[functions.report-update]
+verify_jwt = false
+entrypoint = "./supabase/functions/report-update/index.js"
+
+[functions.role-change]
+verify_jwt = false
+entrypoint = "./supabase/functions/role-change/index.js"
+
+[functions.role-invite]
+verify_jwt = false
+entrypoint = "./supabase/functions/role-invite/index.js"
+
+[functions.role-revoke]
+verify_jwt = false
+entrypoint = "./supabase/functions/role-revoke/index.js"
+
+[functions.support-reply]
+verify_jwt = false
+entrypoint = "./supabase/functions/support-reply/index.js"
+
+[functions.support-status]
+verify_jwt = false
+entrypoint = "./supabase/functions/support-status/index.js"
+
+[functions.user-delete]
+verify_jwt = false
+entrypoint = "./supabase/functions/user-delete/index.js"
+
+[functions.user-export]
+verify_jwt = false
+entrypoint = "./supabase/functions/user-export/index.js"
+
+[functions.user-lookup]
+verify_jwt = false
+entrypoint = "./supabase/functions/user-lookup/index.js"
+
+[functions.user-reset-progress]
+verify_jwt = false
+entrypoint = "./supabase/functions/user-reset-progress/index.js"
+
+[functions.user-suspend]
+verify_jwt = false
+entrypoint = "./supabase/functions/user-suspend/index.js"
+
+[functions.validator-list]
+verify_jwt = false
+entrypoint = "./supabase/functions/validator-list/index.js"
+
+[functions.validator-waive]
+verify_jwt = false
+entrypoint = "./supabase/functions/validator-waive/index.js"
