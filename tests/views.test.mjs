@@ -18,6 +18,7 @@ test('every route has a resolvable view module with a default function', async (
 test('index.html loads only local modules and has strict headers', () => {
   const html = readFileSync(new URL('index.html', root), 'utf8');
   assert.match(html, /type="module" src="\.\/js\/main\.js"/);
+  assert.match(html, /src="\.\/js\/boot-guard\.js"/);
   assert.match(html, /Content-Security-Policy/);
   assert.match(html, /frame-ancestors 'none'/);
   assert.equal(/<script(?![^>]*src=)/.test(html), false, 'no inline scripts');

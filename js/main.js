@@ -5,6 +5,7 @@ import { can } from './roles.js';
 import { cachedSession, refreshSession, signOut, startIdleWatch } from './auth.js';
 import { el, button, chip, banner, toast } from './ui.js';
 
+window.__ADMIN_BOOTED = true;
 const app = document.getElementById('app');
 let session = cachedSession();
 
