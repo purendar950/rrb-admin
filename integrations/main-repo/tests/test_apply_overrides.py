@@ -29,12 +29,26 @@ class ApplyTests(unittest.TestCase):
         self.assertNotIn('Q1000000002', first)
         summary2 = ao.apply(self.tmp, {'version': 1, 'items': self.items}, strict=False)
         self.assertEqual(summary2['applied'], 0, summary2)
+        self.assertEqual(summary2['conflicts'], 0, summary2)
+        self.assertEqual(summary2['hidden'], 0, summary2)
+        self.assertFalse(any('conflict' in w for w in summary2['warnings']), summary2)
         self.assertEqual((self.tmp / 'chunks/examwise/rrb/alp/sample.js').read_text(), first)
 
     def test_strict_mode_fails_on_changed_base(self):
         items = {'Q1000000001': {'set': {'a': 0}, 'base_hash': 'stale', 'reason': 'x'}}
         with self.assertRaisesRegex(Exception, 'conflict'):
             ao.apply(self.tmp, {'version': 1, 'items': items}, strict=True)
+
+    def test_hidden_qid_removed_from_chapterwise_index(self):
+        import shutil
+        target = self.tmp / 'chunks/chapterwise/rrb/comp/index.js'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / 'tests/fixtures/chunks/chapterwise/rrb/comp/index.js', target)
+        ao.apply(self.tmp, {'version': 1, 'items': {'Q1000000002': {'hide': True}}}, strict=False)
+        text = target.read_text()
+        self.assertNotIn('Q1000000002', text)
+        self.assertIn('Q1000000001', text)
+        self.assertNotIn('"qCount":2', text)
 
     def test_chapterwise_hide_removes_key(self):
         ao.apply(self.tmp, {'version': 1, 'items': {'Q1000000002': {'hide': True}}}, strict=False)

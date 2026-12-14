@@ -38,6 +38,6 @@ export default async function render() {
   }
 
   host.replaceChildren(section('Support inbox', 'Tickets link to users and questions. Replies are audited.', [], body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

@@ -29,6 +29,8 @@ def build(root):
         except (ValueError, json.JSONDecodeError):
             continue
         rel = str(path.relative_to(root))
+        if kind == 'index':
+            continue
         if kind == 'examwise':
             for mock in value if isinstance(value, list) else []:
                 for question in mock.get('qs', []):

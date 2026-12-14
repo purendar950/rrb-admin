@@ -10,6 +10,7 @@ export default async function render({ api, params, navigate, refreshSession }) 
   let step = params.step === 'totp' ? 'totp' : 'password';
   let email = sessionStorage.getItem('rrb_admin_email') || (CONFIG.mode === 'mock' ? DEMO[0] : '');
   let attempts = Number(sessionStorage.getItem(LOCK_KEY) || 0);
+  let enrolledFactorId = '';
 
   function paint() {
     host.replaceChildren();
@@ -48,7 +49,17 @@ export default async function render({ api, params, navigate, refreshSession }) 
           if (who.aal === 'aal2') { navigate('/'); return; }
           step = 'totp'; paint();
         } else {
-          const who = await api.login({ email, password: 'demo', totp: totpInput.querySelector('input').value.trim() });
+          const code = totpInput.querySelector('input').value.trim();
+          let factors = [];
+          if (typeof api.listTotpFactors === 'function') factors = await api.listTotpFactors();
+          if (!factors.length && typeof api.enrollTotp === 'function' && !enrolledFactorId) {
+            const enrolled = await api.enrollTotp();
+            enrolledFactorId = enrolled.id;
+            toast('Enrolment started — enter the code from your authenticator');
+            paint();
+            return;
+          }
+          const who = await api.verifyTotp(code, enrolledFactorId);
           await refreshSession();
           if (who.aal !== 'aal2') throw new Error('2FA verification failed');
           attempts = 0; sessionStorage.removeItem(LOCK_KEY);

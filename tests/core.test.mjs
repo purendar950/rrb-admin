@@ -130,3 +130,12 @@ test('mock supports every admin screen without errors', async () => {
   await api.setPause(true);
   assert.equal((await api.listPipeline()).paused, true);
 });
+
+test('mock MFA verification elevates aal1 to aal2', async () => {
+  const api = createMockAdapter();
+  api.reset();
+  await api.setSession({ role: 'owner', aal: 'aal1', email: 'owner@example.com' });
+  assert.equal((await api.whoami()).aal, 'aal1');
+  assert.equal((await api.verifyTotp('123456')).aal, 'aal2');
+  assert.ok((await api.listTotpFactors()).length > 0);
+});

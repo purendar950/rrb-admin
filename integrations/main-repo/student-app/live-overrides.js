@@ -34,7 +34,11 @@ function applyLiveOverrides(question) {
   const item = question && mmhLiveOverrides[question.qid];
   if (!item) return question;
   const out = Object.assign({}, question);
-  for (const [key, value] of Object.entries(item.set || {})) out[key] = value;
+  const safe = (typeof sanitizeHtml === 'function') ? sanitizeHtml : (v) => String(v);
+  for (const [key, value] of Object.entries(item.set || {})) {
+    out[key] = (Array.isArray(value)) ? value.map(v => typeof v === 'string' ? safe(v) : v)
+      : (typeof value === 'string' ? safe(value) : value);
+  }
   if (item.hide) out.hidden = true;
   return out;
 }

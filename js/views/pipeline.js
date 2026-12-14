@@ -51,6 +51,6 @@ export default async function render(ctx) {
       el('h3', { text: 'Recovery' }),
       el('p', { class: 'muted', text: 'A bad data commit is reverted with a pull request — never a force push. The revert helper lives in the Edge Function pipeline-revert.' }),
       button('Create revert PR', { disabled: !can(ctx.session.role, 'pipeline:control'), onClick: () => toast('Use the owner-only revert function from the audit trail') }))));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

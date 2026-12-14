@@ -67,6 +67,10 @@ drop policy if exists "owner reads audit" on public.audit_log;
 create policy "owner reads audit" on public.audit_log for select
   using (public.is_admin('owner'));
 
+drop policy if exists "viewer reads audit" on public.audit_log;
+create policy "viewer reads audit" on public.audit_log for select
+  using (public.is_admin('viewer'));
+
 -- Bootstrap: insert your owner row in the SQL Editor, then enrol TOTP:
 --   insert into public.admin_roles (user_id, role, created_by)
 --   select id, 'owner', id from auth.users where email = 'you@example.com';

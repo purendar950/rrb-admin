@@ -38,6 +38,12 @@ export function createMockAdapter() {
       save();
       return this.whoami();
     },
+    async listTotpFactors() { return [{ id: 'demo-factor', factor_type: 'totp', status: 'verified' }]; },
+    async enrollTotp() { return { id: 'demo-factor', totp: { qr_code: '', secret: 'DEMOONLY' } }; },
+    async verifyTotp(code, factorId) {
+      if (!/^\d{6}$/.test(String(code || ''))) throw new Error('Enter a 6-digit code');
+      state.session.aal = 'aal2'; save(); return this.whoami();
+    },
     async logout() { state.session = { role: 'viewer', aal: 'aal1', email: '', signedIn: false }; save(); },
 
     // ── reports ──────────────────────────────────────────────────────────────

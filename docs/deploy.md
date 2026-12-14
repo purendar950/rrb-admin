@@ -6,7 +6,7 @@
 - [ ] Apply migrations in order with `supabase db push` (or paste into SQL Editor): 001 → 006. Rollback note: each file is additive; to undo, drop the objects it creates in reverse order.
 - [ ] Insert the owner row (SQL at the end of 001) and enrol TOTP in the owner account.
 - [ ] Deploy all functions with `supabase functions deploy --no-verify-jwt` (our wrapper verifies itself).
-- [ ] Set function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_ORIGIN`, `STUDENT_ORIGIN`, `GITHUB_REPO`, `GITHUB_TOKEN`, `GITHUB_BRANCH`, `GITHUB_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`.
+- [ ] Set function secrets: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_ORIGIN`, `STUDENT_ORIGIN`, `GITHUB_REPO`, `GITHUB_TOKEN`, `GITHUB_BRANCH`, `GITHUB_WEBHOOK_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `INTERNAL_SECRET` (for the internal `notify` and live-override functions).
 - [ ] Add a GitHub `workflow_run` webhook to `pipeline-webhook` with the same secret.
 
 ## GitHub (rrb-admin)

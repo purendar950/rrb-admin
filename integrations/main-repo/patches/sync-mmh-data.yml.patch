@@ -1,8 +1,22 @@
 diff --git a/.github/workflows/sync-mmh-data.yml b/.github/workflows/sync-mmh-data.yml
-index 2034bdf..3a9cd5e 100644
+index 2034bdf..2aad475 100644
 --- a/.github/workflows/sync-mmh-data.yml
 +++ b/.github/workflows/sync-mmh-data.yml
-@@ -44,6 +44,15 @@ jobs:
+@@ -32,6 +32,13 @@ jobs:
+           echo "Working tree: ${SIZE} MB"
+           if [ "$SIZE" -gt 900 ]; then echo "::error::Repo size ${SIZE} MB exceeds 900 MB budget"; exit 1; fi
+ 
++      - name: Respect admin pause flag
++        run: |
++          if [ "${{ vars.SYNC_PAUSED }}" = "true" ]; then
++            echo "Auto-sync paused by an admin — exiting."
++            exit 0
++          fi
++
+       - name: Setup Python 3.12
+         uses: actions/setup-python@v5
+         with:
+@@ -44,6 +51,15 @@ jobs:
          run: |
            python3 scripts/sync_updates.py --repo-dir . --force "${{ inputs.force_recheck || 'false' }}"
  
@@ -18,7 +32,7 @@ index 2034bdf..3a9cd5e 100644
        - name: Validate question data (blocks the auto-commit on new broken questions)
          run: python3 scripts/validate_questions.py .
  
-@@ -56,7 +65,7 @@ jobs:
+@@ -56,7 +72,7 @@ jobs:
            HEADLINE=$(python3 -c "import json; d=json.load(open('updates.json')); print(d.get('latest',{}).get('title','Catalog sync'))")
            git config user.name "github-actions[bot]"
            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

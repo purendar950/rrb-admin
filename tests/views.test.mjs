@@ -30,3 +30,20 @@ test('all screens referenced by the plan exist', () => {
     assert.ok(existsSync(new URL(`js/views/${name}.js`, root)), `missing ${name}.js`);
   }
 });
+
+test('CSP is identical in index.html and _headers', () => {
+  const html = readFileSync(new URL('index.html', root), 'utf8');
+  const headers = readFileSync(new URL('_headers', root), 'utf8');
+  const a = (html.match(/Content-Security-Policy" content="([^"]+)"/) || [])[1];
+  const b = (headers.match(/Content-Security-Policy: (.+)/) || [])[1];
+  assert.equal(a, b);
+});
+
+test('sanitiser host allow-list is aligned across all three implementations', () => {
+  for (const file of ['js/sanitize.js', 'supabase/functions/_shared/sanitize.js', 'integrations/main-repo/scripts/sanitize_html.py']) {
+    const text = readFileSync(new URL(file, root), 'utf8');
+    for (const host of ['cdn.testbook.com', 'i.imgur.com', 'imgur.com', 'i.postimg.cc']) {
+      assert.ok(text.includes(host), `${file} must allow ${host}`);
+    }
+  }
+});

@@ -1,4 +1,4 @@
 import { serve } from '../../_shared/server.js';
 import { handlers } from '../../_shared/handlers.js';
 
-Deno.serve(serve(ctx => handlers['user-lookup'](ctx), {"name":"user-lookup","minRole":"moderator"}));
+Deno.serve(serve(ctx => handlers['user-lookup'](ctx), {"name":"user-lookup","minRole":"support"}));

@@ -39,17 +39,64 @@ export function createSupabaseAdapter(config) {
       if (!r.ok) throw new Error('Invalid credentials');
       const session = await r.json();
       localStorage.setItem('rrb_admin_session', JSON.stringify(session));
-      if (totp) await fetch(`${functions}/admin-verify-totp`, {
+      if (totp) await this.verifyTotp(totp);
+      return this.whoami();
+    },
+    async listTotpFactors() {
+      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      if (!session?.access_token) return [];
+      const r = await fetch(`${base}/auth/v1/mfa/factors`, {
+        headers: { apikey: anon, Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!r.ok) return [];
+      const data = await r.json();
+      return (data.factors || []).filter(f => f.factor_type === 'totp' && f.status === 'verified');
+    },
+    async enrollTotp() {
+      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      const r = await fetch(`${base}/auth/v1/mfa/factors/totp`, {
         method: 'POST',
         headers: { apikey: anon, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
-        body: JSON.stringify({ totp }),
-      }).then(async res => { if (!res.ok) throw new Error('Invalid 2FA code'); });
+        body: JSON.stringify({ friendly_name: 'rrb-admin' }),
+      });
+      if (!r.ok) throw new Error('Could not start 2FA enrolment');
+      return r.json();
+    },
+    async verifyTotp(code, factorId) {
+      const session = JSON.parse(localStorage.getItem('rrb_admin_session') || 'null');
+      if (!session?.access_token) throw new Error('Sign in with your password first');
+      const factors = await this.listTotpFactors();
+      const factor = factors.find(f => f.id === factorId) || factors[0] || (factorId ? { id: factorId } : null);
+      if (!factor) throw new Error('No 2FA factor enrolled — enrol first');
+      const ch = await fetch(`${base}/auth/v1/mfa/factors/${factor.id}/challenge`, {
+        method: 'POST',
+        headers: { apikey: anon, Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!ch.ok) throw new Error('Could not start 2FA challenge');
+      const { id: challengeId } = await ch.json();
+      const vr = await fetch(`${base}/auth/v1/mfa/factors/${factor.id}/verify`, {
+        method: 'POST',
+        headers: { apikey: anon, 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ code: String(code), challengeId }),
+      });
+      if (!vr.ok) throw new Error('Invalid 2FA code');
+      const elevated = await vr.json();
+      localStorage.setItem('rrb_admin_session', JSON.stringify({
+        ...session, access_token: elevated.access_token || session.access_token,
+        refresh_token: elevated.refresh_token || session.refresh_token,
+      }));
       return this.whoami();
     },
     async logout() { localStorage.removeItem('rrb_admin_session'); },
 
     async submitReport(body) { return call('report-submit', body); },
-    listReports: async (f = {}) => list(await rest('question_reports', `select=*&status=eq.${encodeURIComponent(f.status || '*')}`)),
+    listReports: async (f = {}) => {
+      const parts = ['select=*'];
+      if (f.status) parts.push(`status=eq.${encodeURIComponent(f.status)}`);
+      if (f.kind) parts.push(`kind=eq.${encodeURIComponent(f.kind)}`);
+      if (f.qid) parts.push(`qid=eq.${encodeURIComponent(f.qid)}`);
+      return list(await rest('question_reports', parts.join('&')));
+    },
     updateReport: async (id, patch) => call('report-update', { id, patch }),
 
     searchQuestions: async q => call('question-search', { q }),
@@ -60,6 +107,7 @@ export function createSupabaseAdapter(config) {
     rejectOverride: async (id, reason) => call('override-reject', { id, reason }),
     listOverrides: async () => list(await rest('question_overrides', 'select=*&order=created_at.desc')),
     publishOverrides: async () => call('override-publish', {}),
+    publishLiveOverrides: async items => call('override-publish-live', { items }),
     revertOverride: async id => call('override-revert', { id }),
     applyPublishedOverrides: async questions => call('overrides-apply-local', { questions }),
 
@@ -70,7 +118,10 @@ export function createSupabaseAdapter(config) {
     listAnnouncements: async () => list(await rest('announcements', 'select=*&order=starts_at.desc')),
     saveAnnouncement: async a => call('announce-publish', a),
     deleteAnnouncement: async id => call('announce-delete', { id }),
-    getFlags: async () => Object.fromEntries(list(await rest('feature_flags', 'select=key,value')).map(r => [r.key, r.value])),
+    getFlags: async () => Object.fromEntries(list(await rest('feature_flags', 'select=key,value')).map(r => {
+      const v = r.value;
+      return [r.key, v && typeof v === 'object' && 'value' in v ? v.value : v];
+    })),
     setFlag: async (key, value) => call('flags-set', { key, value }),
 
     lookupUsers: async q => call('user-lookup', { q }),

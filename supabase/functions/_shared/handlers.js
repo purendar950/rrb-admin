@@ -1,4 +1,4 @@
-import { rest, github, commitFile, writeAudit, notify, json } from './server.js';
+import { rest, github, commitFile, writeAudit, notify, json, envGet } from './server.js';
 import { sanitizePatch } from './sanitize.js';
 
 const pick = (body, keys) => Object.fromEntries(keys.filter(k => body[k] !== undefined).map(k => [k, body[k]]));
@@ -22,15 +22,33 @@ async function rebuildOverridesFile(ctx) {
   return { published: rows.length, items };
 }
 
+
+function sortDeep(value) {
+  if (Array.isArray(value)) return value.map(sortDeep);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map(k => [k, sortDeep(value[k])]));
+  return value;
+}
+
+function canonicalHash(question) {
+  // Loose canonical hash: stable enough to detect upstream text changes.
+  let hash = 5381;
+  const text = JSON.stringify(sortDeep(question));
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+async function questionBaseHash(qid) {
+  const found = await handlers['question-get']({ body: { qid }, user: { id: 'service' }, role: 'owner' });
+  return found?.baseHash || '';
+}
+
 export const handlers = {
   'admin-whoami': async ctx => ({ signedIn: true, role: ctx.role, aal: ctx.aal, email: email(ctx) }),
 
   'admin-verify-totp': async ctx => {
-    // Supabase verifies the TOTP in the auth flow; this records the elevated level.
-    const code = String(ctx.body.totp || '');
-    if (!/^\d{6}$/.test(code)) return json({ error: 'invalid code' }, 400);
-    await audit(ctx, 'auth.totp_verified', 'auth', uid(ctx));
-    return { aal: 'aal2' };
+    // Supabase Auth performs MFA verification directly (/auth/v1/mfa/.../verify).
+    // This endpoint exists only to tell old clients to migrate.
+    return json({ error: 'use Supabase MFA verify endpoint' }, 410);
   },
 
   'report-submit': async ctx => {
@@ -51,9 +69,10 @@ export const handlers = {
     }
   },
   'report-update': async ctx => {
-    const { id, status, resolution, assignee } = ctx.body;
+    const id = ctx.body.id;
+    const patch = ctx.body.patch || pick(ctx.body, ['status','resolution','assignee']);
     const before = await rest('GET', 'question_reports', `id=eq.${id}&select=status,assignee,resolution`);
-    const rows = await rest('PATCH', 'question_reports', `id=eq.${id}`, pick({ status, resolution, assignee }, ['status','resolution','assignee']));
+    const rows = await rest('PATCH', 'question_reports', `id=eq.${id}`, pick(patch, ['status','resolution','assignee']));
     await audit(ctx, 'report.update', 'question_reports', id, before[0] || {}, rows[0] || {});
     return rows[0] || { ok: true };
   },
@@ -64,12 +83,13 @@ export const handlers = {
     const patch = sanitizePatch(b.patch);
     if (!Object.keys(patch).length) return json({ error: 'empty patch' }, 400);
     const latest = await rest('GET', 'question_overrides', `qid=eq.${encodeURIComponent(b.qid)}&select=base_hash,version&order=version.desc&limit=1`);
-    if (latest[0]?.base_hash && b.baseHash && latest[0].base_hash !== b.baseHash) {
+    const baseHash = b.baseHash || (await questionBaseHash(b.qid));
+    if (latest[0]?.base_hash && baseHash && latest[0].base_hash !== baseHash) {
       return json({ error: 'conflict: question changed since you opened it' }, 409);
     }
     const rows = await rest('POST', 'question_overrides', '', {
       qid: b.qid, patch, hide: !!b.hide, reason: String(b.reason || '').slice(0, 500),
-      status: 'draft', base_hash: String(b.baseHash || latest[0]?.base_hash || ''), author: uid(ctx),
+      status: 'draft', base_hash: String(baseHash || latest[0]?.base_hash || ''), author: uid(ctx),
       version: (latest[0]?.version || 0) + 1,
     });
     await audit(ctx, 'override.save_draft', 'question_overrides', rows[0].id, {}, { qid: b.qid, patch });
@@ -114,13 +134,16 @@ export const handlers = {
         runUrl: r.html_url, summary: {},
       }));
     } catch { /* GitHub unavailable: fall back to recorded events */ }
-    return { paused: false, runs };
+    const pausedRows = await rest('GET', 'feature_flags', 'key=eq.sync_paused&select=value').catch(() => []);
+    const raw = pausedRows[0]?.value;
+    const paused = !!(raw && typeof raw === 'object' && 'value' in raw ? raw.value : raw);
+    return { paused, runs };
   },
   'pipeline-trigger-sync': async ctx => {
     const active = await github('GET', '/actions/runs?status=in_progress&per_page=5').catch(() => ({ workflow_runs: [] }));
     if ((active.workflow_runs || []).length) return json({ error: 'a workflow is already running' }, 409);
     await github('POST', '/actions/workflows/sync-mmh-data.yml/dispatches', {
-      ref: Deno.env.get('GITHUB_BRANCH') || 'main',
+      ref: envGet('GITHUB_BRANCH') || 'main',
       inputs: { force_recheck: String(!!ctx.body.force_recheck) },
     });
     await audit(ctx, 'pipeline.trigger_sync', 'pipeline_events', 'sync-mmh-data.yml');
@@ -128,11 +151,12 @@ export const handlers = {
     return { started: true };
   },
   'pipeline-pause': async ctx => {
-    const value = String(!!ctx.body.value);
-    await github('PATCH', '/actions/variables/SYNC_PAUSED', { value, name: 'SYNC_PAUSED' }).catch(() => {});
-    await rest('PATCH', 'feature_flags', 'key=eq.sync_paused', { value: { value } }).catch(() => {});
+    const value = !!ctx.body.value;
+    await github('PATCH', '/actions/variables/SYNC_PAUSED', { value: String(value), name: 'SYNC_PAUSED' }).catch(() => {});
+    const rows = await rest('PATCH', 'feature_flags', 'key=eq.sync_paused', { value, updated_by: uid(ctx) });
+    if (!rows.length) await rest('POST', 'feature_flags', '', { key: 'sync_paused', value, updated_by: uid(ctx) });
     await audit(ctx, 'pipeline.pause', 'pipeline_events', 'SYNC_PAUSED', {}, { value });
-    return { paused: ctx.body.value };
+    return { paused: value };
   },
   'pipeline-webhook': async ctx => {
     // HMAC verified by the caller wrapper using the raw body (see index.js).
@@ -192,8 +216,9 @@ export const handlers = {
   },
   'flags-set': async ctx => {
     const before = await rest('GET', 'feature_flags', `key=eq.${ctx.body.key}&select=value`);
-    const rows = await rest('POST', 'feature_flags', '', { key: ctx.body.key, value: { value: ctx.body.value }, updated_by: uid(ctx) });
-    // REST upsert needs Prefer: resolution=merge-duplicates; service helper handles plain POST.
+    // PATCH first, insert only when the key is new. A scalar value keeps the UI simple.
+    let rows = await rest('PATCH', 'feature_flags', `key=eq.${ctx.body.key}`, { value: ctx.body.value, updated_by: uid(ctx) });
+    if (!rows.length) rows = await rest('POST', 'feature_flags', '', { key: ctx.body.key, value: ctx.body.value, updated_by: uid(ctx) });
     await audit(ctx, 'flag.set', 'feature_flags', ctx.body.key, before[0] || {}, rows[0] || {});
     return { key: ctx.body.key, value: ctx.body.value };
   },
@@ -216,8 +241,8 @@ export const handlers = {
     return { ok: true };
   },
   'user-suspend': async ctx => {
-    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/users/${ctx.body.id}`, {
-      method: 'PUT', headers: { apikey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+    const r = await fetch(`${envGet('SUPABASE_URL')}/auth/v1/users/${ctx.body.id}`, {
+      method: 'PUT', headers: { apikey: envGet('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${envGet('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ ban_duration: ctx.body.suspended ? '876000h' : 'none' }),
     });
     if (!r.ok) throw new Error(`auth user update ${r.status}`);
@@ -231,8 +256,8 @@ export const handlers = {
     return { exportedAt: new Date().toISOString(), user: rows[0] || null, attempts };
   },
   'user-delete': async ctx => {
-    const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/users/${ctx.body.id}`, {
-      method: 'DELETE', headers: { apikey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` },
+    const r = await fetch(`${envGet('SUPABASE_URL')}/auth/v1/users/${ctx.body.id}`, {
+      method: 'DELETE', headers: { apikey: envGet('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${envGet('SUPABASE_SERVICE_ROLE_KEY')}` },
     });
     if (!r.ok) throw new Error(`auth user delete ${r.status}`);
     await audit(ctx, 'user.delete', 'profiles', ctx.body.id, {}, { reason: ctx.body.reason || '' });
@@ -255,10 +280,10 @@ export const handlers = {
   'role-invite': async ctx => {
     const emailAddr = String(ctx.body.email || '').toLowerCase();
     if (!/^[^@]+@[^@]+\.[^@]+$/.test(emailAddr)) return json({ error: 'invalid email' }, 400);
-    const created = await fetch(`${Deno.env.get('SUPABASE_URL')}/auth/v1/users`, {
+    const created = await fetch(`${envGet('SUPABASE_URL')}/auth/v1/invite`, {
       method: 'POST',
-      headers: { apikey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: emailAddr, email_confirm: false, password: crypto.randomUUID() + 'Aa1!' }),
+      headers: { apikey: envGet('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${envGet('SUPABASE_SERVICE_ROLE_KEY')}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: emailAddr }),
     });
     if (!created.ok) throw new Error(`invite failed ${created.status}`);
     const user = await created.json();
@@ -307,8 +332,8 @@ export const handlers = {
   },
 
   'question-search': async ctx => {
-    const url = `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/admin-index/admin-index.ndjson`;
-    const r = await fetch(url, { headers: { apikey: Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')}` } });
+    const url = `${envGet('SUPABASE_URL')}/storage/v1/object/admin-index/admin-index.ndjson`;
+    const r = await fetch(url, { headers: { apikey: envGet('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${envGet('SUPABASE_SERVICE_ROLE_KEY')}` } });
     if (!r.ok) return json({ error: 'search index unavailable' }, 503);
     const q = String(ctx.body.q || '').toLowerCase();
     const lines = (await r.text()).split('\n').filter(Boolean);
@@ -317,8 +342,38 @@ export const handlers = {
   'question-get': async ctx => {
     const qid = String(ctx.body.qid || '');
     if (!/^Q\d+$/.test(qid)) return json({ error: 'invalid qid' }, 400);
-    return { qid, note: 'Fetch the owning chunk from the search index entry (path field) in the student app.' };
+    const indexUrl = `${envGet('SUPABASE_URL')}/storage/v1/object/admin-index/admin-index.ndjson`;
+    const idx = await fetch(indexUrl, { headers: { apikey: envGet('SUPABASE_SERVICE_ROLE_KEY'), Authorization: `Bearer ${envGet('SUPABASE_SERVICE_ROLE_KEY')}` } });
+    if (!idx.ok) return json({ error: 'search index unavailable' }, 503);
+    const entry = (await idx.text()).split('\n').filter(Boolean)
+      .map(line => { try { return JSON.parse(line); } catch { return null; } })
+      .find(row => row && row.qid === qid);
+    if (!entry?.path) return json({ error: 'question not indexed' }, 404);
+    const file = await github('GET', `/contents/${entry.path}?ref=${envGet('GITHUB_BRANCH') || 'main'}`);
+    const text = atob(String(file.content || '').replace(/\s/g, ''));
+    let question = null;
+    if (text.includes('window.')) {
+      const a = text.indexOf('['), b = text.lastIndexOf(']');
+      const list = JSON.parse(text.slice(a, b + 1));
+      for (const mock of list) for (const q of mock.qs || []) if (q.qid === qid) question = q;
+    } else {
+      const a = text.indexOf('var q='), s = text.indexOf('{', a), b = text.lastIndexOf('}');
+      question = JSON.parse(text.slice(s, b + 1))[qid];
+    }
+    if (!question) return json({ error: 'question not found in chunk' }, 404);
+    return { ...question, exam: entry.exam, mock: entry.mock, baseHash: canonicalHash(question),
+      stats: { attempts: 0, correctRate: 0, skipRate: 0, avgSec: 0, dist: [] } };
   },
   'overrides-apply-local': async ctx => ({ questions: ctx.body.questions || {} }),
+  'override-publish-live': async ctx => {
+    const items = {};
+    for (const [qid, item] of Object.entries(ctx.body.items || {})) {
+      items[qid] = { set: sanitizePatch(item.set || {}), hide: !!item.hide, reason: String(item.reason || '').slice(0, 300) };
+    }
+    await commitFile('overrides-live.json', JSON.stringify({ version: 1, items }, null, 2) + '\n', `admin: urgent live override (${Object.keys(items).length})`);
+    await audit(ctx, 'override.publish_live', 'overrides-live.json', 'batch', {}, { count: Object.keys(items).length });
+    await notify(`⚡ Published ${Object.keys(items).length} urgent live override(s).`);
+    return { count: Object.keys(items).length };
+  },
   'notify': async ctx => { await notify(String(ctx.body.text || '')); return { ok: true }; },
 };

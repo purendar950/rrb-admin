@@ -34,6 +34,20 @@ create table if not exists public.entitlements (
   source text
 );
 
+create or replace function public.enforce_error_beacon_cap() returns trigger
+language plpgsql as $$
+declare n int;
+begin
+  select count(*) into n from public.client_errors
+  where session_key = new.session_key and at > now() - interval '1 day';
+  if n >= 50 then raise exception 'error beacon daily cap reached'; end if;
+  return new;
+end;
+$$;
+drop trigger if exists client_errors_cap on public.client_errors;
+create trigger client_errors_cap before insert on public.client_errors
+  for each row execute function public.enforce_error_beacon_cap();
+
 alter table public.client_errors enable row level security;
 alter table public.hindi_reviews enable row level security;
 alter table public.ai_usage enable row level security;

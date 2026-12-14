@@ -3,8 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const map = {
-  'admin-whoami': { minRole: 'viewer' },
-  'admin-verify-totp': { minRole: 'viewer', mfa: false },
+  'admin-whoami': { minRole: 'viewer', mfa: false },
   'report-submit': { student: true, mfa: false, rate: 20 },
   'report-update': { minRole: 'moderator' },
   'override-save-draft': { minRole: 'editor' },
@@ -12,6 +11,7 @@ const map = {
   'override-approve': { minRole: 'owner' },
   'override-reject': { minRole: 'owner' },
   'override-publish': { minRole: 'owner' },
+  'override-publish-live': { minRole: 'owner' },
   'override-revert': { minRole: 'owner' },
   'overrides-apply-local': { minRole: 'editor' },
   'pipeline-status': { minRole: 'viewer' },
@@ -22,7 +22,7 @@ const map = {
   'announce-delete': { minRole: 'moderator' },
   'flags-set': { minRole: 'owner' },
   'content-page-save': { minRole: 'owner' },
-  'user-lookup': { minRole: 'moderator' },
+  'user-lookup': { minRole: 'support' },
   'user-reset-progress': { minRole: 'support' },
   'user-suspend': { minRole: 'support' },
   'user-export': { minRole: 'owner' },
@@ -38,7 +38,7 @@ const map = {
   'hindi-approve-publish': { minRole: 'editor' },
   'question-search': { minRole: 'viewer' },
   'question-get': { minRole: 'viewer' },
-  'notify': { public: true, rate: 30 },
+  'notify': { public: true, secret: true, rate: 30 },
 };
 
 const root = new URL('../supabase/functions/', import.meta.url);

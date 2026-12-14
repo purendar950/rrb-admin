@@ -34,6 +34,6 @@ export default async function render() {
 
   host.replaceChildren(section('Flags & maintenance', 'Student app reads flags at start, caches them and fails open if the fetch fails.', [],
     banner('Use maintenance mode before a risky deploy; switch it off only after the deploy succeeds.', 'warn'), body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

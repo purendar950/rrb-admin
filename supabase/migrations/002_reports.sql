@@ -26,7 +26,7 @@ declare n int;
 begin
   select count(*) into n from public.question_reports
   where user_id = new.user_id and created_at > now() - interval '1 day';
-  if n > 20 then raise exception 'report rate limit: 20 per day'; end if;
+  if n >= 20 then raise exception 'report rate limit: 20 per day'; end if;
   new.updated_at := now();
   return new;
 end;

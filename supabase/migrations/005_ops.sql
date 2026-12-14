@@ -100,5 +100,8 @@ select p.id,
        p.updated_ms
 from public.profiles p;
 
+-- Views run as definer and bypass profiles RLS: never grant them to authenticated/anon.
+revoke select on public.v_daily_activity, public.v_exam_popularity,
+  public.v_question_stats, public.v_user_masked from authenticated, anon;
 grant select on public.v_daily_activity, public.v_exam_popularity,
-  public.v_question_stats, public.v_user_masked to authenticated;
+  public.v_question_stats, public.v_user_masked to service_role;

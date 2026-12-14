@@ -33,6 +33,6 @@ export default async function render() {
 
   host.replaceChildren(section('Question bank', 'Searches the compact index; opening a question fetches only its own chunk.', [],
     search, toggles, result));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

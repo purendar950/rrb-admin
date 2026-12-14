@@ -10,7 +10,7 @@ export const VOID_TAGS = new Set(['br', 'img']);
 
 export function imageHosts() {
   const extra = globalThis.ADMIN_CONFIG?.imageHosts || [];
-  return ['cdn.testbook.com', 'i.imgur.com', 'imgur.com', ...extra].map(h => String(h).toLowerCase());
+  return ['cdn.testbook.com', 'i.imgur.com', 'imgur.com', 'i.postimg.cc', ...extra].map(h => String(h).toLowerCase());
 }
 
 function escAttr(v) {

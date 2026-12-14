@@ -36,6 +36,6 @@ export default async function render() {
   host.replaceChildren(section('Audit log', 'Insert-only for functions and read-only for the owner. Never editable from the UI.', [
     search, exportBtn,
   ], body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

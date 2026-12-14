@@ -51,6 +51,6 @@ export default async function render() {
   host.replaceChildren(section('Announcements', 'Students read these at start, cached and fail-open. Maintenance notices show as a banner.', [
     button('New announcement', { variant: 'primary', onClick: () => edit() }),
   ], banner('Announcements also support scheduled start/end times in the data model.', 'info'), body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

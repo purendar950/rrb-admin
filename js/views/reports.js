@@ -79,6 +79,6 @@ export default async function render() {
   host.replaceChildren(section('Student reports', 'Triage, fix, then close with a message. Bulk assignment is available on desktop.', [
     button('Refresh', { onClick: load }),
   ], el('div', { class: 'grid grid-3' }, status, kind, search), rowsHost));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

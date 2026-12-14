@@ -33,6 +33,6 @@ export default async function render(ctx) {
   }
 
   host.replaceChildren(section('Validator', 'Known issues from scripts/known_data_issues.json. Waiving records a reason in the audit log.', [], body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

@@ -62,6 +62,6 @@ export default async function render(ctx) {
       { id: 'draft', label: 'Drafts' }, { id: 'review', label: 'In review' }, { id: 'approved', label: 'Approved' },
       { id: 'published', label: 'Published' }, { id: 'reverted', label: 'Reverted' }, { id: 'all', label: 'All' },
     ], status, id => { status = id; load(); }), body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

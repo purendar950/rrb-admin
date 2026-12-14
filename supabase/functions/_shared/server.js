@@ -1,10 +1,13 @@
 // Shared request pipeline: CORS -> JWT -> role/aal2 -> input check -> rate limit -> handler -> audit.
 // Every function imports this; no function trusts the browser for authorisation.
 
-const SB = Deno.env.get('SUPABASE_URL') || '';
-const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-const ADMIN_ORIGIN = Deno.env.get('ADMIN_ORIGIN') || '';
-const STUDENT_ORIGIN = Deno.env.get('STUDENT_ORIGIN') || '';
+// Deno in production; a small test env shim in Node tests.
+export const envGet = key => (typeof Deno !== 'undefined' && Deno.env?.get)
+  ? Deno.env.get(key) : (globalThis.__ADMIN_ENV__?.[key] || '');
+const SB = envGet('SUPABASE_URL') || '';
+const SERVICE = envGet('SUPABASE_SERVICE_ROLE_KEY') || '';
+const ADMIN_ORIGIN = envGet('ADMIN_ORIGIN') || '';
+const STUDENT_ORIGIN = envGet('STUDENT_ORIGIN') || '';
 const RANKS = { viewer: 1, support: 2, moderator: 3, editor: 4, owner: 5 };
 const buckets = new Map();
 
@@ -54,9 +57,9 @@ export async function writeAudit({ actor, action, targetType, targetId, before =
   }).catch(() => {});
 }
 
-export async function rest(method, table, query = '', body) {
+export async function rest(method, table, query = '', body, extraHeaders = {}) {
   const r = await fetch(`${SB}/rest/v1/${table}?${query}`, {
-    method, headers: { ...serviceHeaders, Prefer: 'return=representation' },
+    method, headers: { ...serviceHeaders, Prefer: 'return=representation', ...extraHeaders },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const text = await r.text();
@@ -65,8 +68,8 @@ export async function rest(method, table, query = '', body) {
 }
 
 export async function github(method, path, body) {
-  const repo = Deno.env.get('GITHUB_REPO') || 'purendar950/rrb-mock-practice';
-  const token = Deno.env.get('GITHUB_TOKEN') || '';
+  const repo = envGet('GITHUB_REPO') || 'purendar950/rrb-mock-practice';
+  const token = envGet('GITHUB_TOKEN') || '';
   const r = await fetch(`https://api.github.com/repos/${repo}${path}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'X-GitHub-Api-Version': '2022-11-28' },
@@ -78,7 +81,7 @@ export async function github(method, path, body) {
 }
 
 export async function commitFile(path, content, message) {
-  const branch = Deno.env.get('GITHUB_BRANCH') || 'main';
+  const branch = envGet('GITHUB_BRANCH') || 'main';
   const existing = await github('GET', `/contents/${path}?ref=${branch}`).catch(() => null);
   const body = { message, content: btoa(unescape(encodeURIComponent(content))), branch };
   if (existing?.sha) body.sha = existing.sha;
@@ -86,8 +89,8 @@ export async function commitFile(path, content, message) {
 }
 
 export async function notify(text) {
-  const token = Deno.env.get('TELEGRAM_BOT_TOKEN');
-  const chat = Deno.env.get('TELEGRAM_CHAT_ID');
+  const token = envGet('TELEGRAM_BOT_TOKEN');
+  const chat = envGet('TELEGRAM_CHAT_ID');
   if (!token || !chat) return;
   await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -103,6 +106,9 @@ export function serve(handler, opts = {}) {
   return async req => {
     const cors = corsHeaders(req, !!opts.student);
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    if (opts.secret && (req.headers.get('x-internal-secret') || '') !== envGet('INTERNAL_SECRET')) {
+      return json({ error: 'forbidden: internal function' }, 403, cors);
+    }
     try {
       const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
       if (!opts.public && !token) return json({ error: 'unauthorised: missing token' }, 401, cors);

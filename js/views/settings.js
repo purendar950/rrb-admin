@@ -31,6 +31,6 @@ export default async function render() {
       chatId, testBtn),
     section('Retention', 'client_errors: 30 days · support tickets: per data map · audit: until owner review.', [],
       banner('Perform a restore drill each quarter and record the result in docs/runbooks.', 'info')));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }

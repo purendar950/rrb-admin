@@ -36,6 +36,6 @@ export default async function render() {
       toast(`Published ${r.count} translation(s)`, 'success'); load();
     } }),
   ], banner('Replaces syncHiToGitHub() and the browser PAT field in the student app.', 'info'), body));
-  load();
+  load().catch(err => host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Could not load: ${err.message}` }), el('button', { class: 'btn', text: 'Retry', onClick: load })));
   return host;
 }
