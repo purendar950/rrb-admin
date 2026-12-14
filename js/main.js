@@ -76,7 +76,12 @@ function renderLogin(params) {
   app.replaceChildren(el('main', { class: 'login-wrap' },
     el('div', { class: 'login-card', id: 'login-card' })));
   import('./views/login.js').then(mod => mod.default({ api, params, navigate, session, refreshSession }))
-    .catch(err => toast(err.message, 'danger'));
+    .catch(err => {
+      const card = document.getElementById('login-card');
+      if (card) card.replaceChildren(
+        el('div', { class: 'banner banner-danger', text: `Sign-in screen failed: ${err.message}` }),
+        el('button', { class: 'btn', text: 'Retry', onClick: () => location.reload() }));
+    });
 }
 
 async function render() {
@@ -116,9 +121,16 @@ async function render() {
   }
 }
 
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => { render().catch(showBootError); });
 applyTheme();
-render();
+render().catch(showBootError);
+
+function showBootError(err) {
+  const host = document.getElementById('app');
+  if (!host) return;
+  host.replaceChildren(el('div', { class: 'banner banner-danger', text: `Boot error: ${err.message}` }),
+    el('button', { class: 'btn', text: 'Reload', onClick: () => location.reload() }));
+}
 startIdleWatch(async () => {
   await signOut();
   session = cachedSession();
