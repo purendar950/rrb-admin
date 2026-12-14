@@ -12,7 +12,7 @@ In Supabase SQL Editor for project `oxxfraoajkuyhklgmccu`:
 2. Paste the whole file into the SQL Editor and run it. This creates `admin_roles`,
    `audit_log`, reports, overrides, pipeline, ops and the remaining tables with RLS.
 
-If you prefer per-file migrations, run `supabase/migrations/001_*.sql` … `006_*.sql`.
+If you already ran the earlier bootstrap and hit `permission denied for table admin_roles`, just run `supabase/migrations/007_service_role_grants.sql` in the SQL Editor — it grants the service_role the privileges its Edge Functions need. Then rerun the workflow.
 
 ## 2. Add the two secrets (you said you'd do this yourself)
 
